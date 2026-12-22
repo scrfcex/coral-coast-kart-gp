@@ -194,17 +194,23 @@ function markShortcut(segments, sections) {
   for (let i = pier.from; i <= pier.to; i++) segments[i].shortcut = true;
 }
 
-// Integrate the curve into a closed outline for the minimap.
+// Integrate the curve into a closed outline for the minimap. The signed
+// curves of a circuit nearly cancel out (left and right corners balance),
+// so heading also gets a constant base turn of one full revolution over
+// the lap; without it the outline collapses into a skinny diagonal band
+// instead of a loop. The curve term then bends that loop into the real
+// circuit's character: straights stay straight, corners kink the outline.
 function buildMinimap(segments) {
   const pts = [];
   let heading = 0, x = 0, y = 0;
+  const baseTurn = (Math.PI * 2) / segments.length;
   for (let i = 0; i < segments.length; i++) {
-    heading += segments[i].curve * 0.0038;
+    heading += segments[i].curve * 0.012 + baseTurn;
     x += Math.sin(heading);
     y -= Math.cos(heading);
     if (i % 6 === 0) pts.push({ x, y, frac: i / segments.length });
   }
-  // Close the loop by easing the drift back to the origin.
+  // Close the loop by easing the small residual drift back to the origin.
   const last = pts[pts.length - 1];
   for (let i = 0; i < pts.length; i++) {
     pts[i].x -= last.x * (i / pts.length);
@@ -215,8 +221,17 @@ function buildMinimap(segments) {
     minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
     minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
   }
-  const w = Math.max(1, maxX - minX), h = Math.max(1, maxY - minY);
-  for (const p of pts) { p.x = (p.x - minX) / w; p.y = (p.y - minY) / h; }
+  // One shared scale for both axes, centred in the unit box, so the
+  // outline keeps its true proportions instead of being stretched to
+  // fill the minimap panel (kart dots use the same points, so they stay
+  // exactly on the line).
+  const scale = Math.max(1, maxX - minX, maxY - minY);
+  const offX = (1 - (maxX - minX) / scale) / 2;
+  const offY = (1 - (maxY - minY) / scale) / 2;
+  for (const p of pts) {
+    p.x = offX + (p.x - minX) / scale;
+    p.y = offY + (p.y - minY) / scale;
+  }
   return pts;
 }
 

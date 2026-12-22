@@ -99,7 +99,7 @@ export function drawSky(ctx, g) {
 
   drawClouds(ctx, g);
   drawBalloon(ctx, w * 0.3 - g.skyOffset * 14 % (w * 0.4), h * 0.15 + Math.sin(time * 0.4) * 6, h * 0.062, '#ff5a7a', '#ffd166');
-  drawBalloon(ctx, w * 0.86 - g.skyOffset * 10 % (w * 0.4), h * 0.11 + Math.cos(time * 0.33) * 5, h * 0.06, '#12b5a5', '#ffffff');
+  drawBalloon(ctx, w * 0.81 - g.skyOffset * 10 % (w * 0.4), h * 0.125 + Math.cos(time * 0.33) * 5, h * 0.06, '#12b5a5', '#ffffff');
   drawBalloon(ctx, w * 0.44 - g.skyOffset * 18 % (w * 0.4), h * 0.07 + Math.sin(time * 0.5 + 2) * 4, h * 0.045, '#8b5cf6', '#f9a8d4');
 
   // Purple headland silhouette, then the teal sea with sun glitter.
@@ -146,22 +146,98 @@ function drawClouds(ctx, g) {
 }
 
 function drawBalloon(ctx, x, y, r, c1, c2) {
+  // A round envelope that tapers to a narrow mouth, with gore stripes
+  // following the envelope profile, rigging lines and a woven basket.
+  // (Five full-height ellipses side by side read as a tilted pill.)
   ctx.save();
   ctx.translate(x, y);
-  for (let i = -2; i <= 2; i++) {
-    ctx.fillStyle = i % 2 ? c1 : c2;
+  const top = -r, mouthY = r * 0.8, mouthHalf = r * 0.34;
+  // Half-width of the envelope at s = 0 (crown) .. 1 (mouth).
+  const halfW = (s) => {
+    if (s <= 0.55) return r * 0.96 * Math.pow(Math.sin((s / 0.55) * Math.PI * 0.5), 0.72);
+    const t = (s - 0.55) / 0.45;
+    return r * 0.96 + (mouthHalf - r * 0.96) * (t * t * (3 - 2 * t));
+  };
+  const steps = 16;
+  const envelope = () => {
     ctx.beginPath();
-    ctx.ellipse(i * r * 0.34, 0, r * 0.36, r, 0, 0, Math.PI * 2);
-    ctx.fill();
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps;
+      const px = -halfW(s), py = top + s * (mouthY - top);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const s = i / steps;
+      ctx.lineTo(halfW(s), top + s * (mouthY - top));
+    }
+    ctx.closePath();
+  };
+  // Gore stripes: bands between neighbouring profile fractions, so they
+  // converge at the crown and the mouth like real balloon panels.
+  const gores = [-1, -0.66, -0.33, 0, 0.33, 0.66, 1];
+  envelope();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = c2;
+  ctx.fillRect(-r, top, r * 2, mouthY - top);
+  for (let gi = 0; gi < gores.length - 1; gi++) {
+    if (gi % 2 === 0) continue; // alternate panels keep the base colour
+    ctx.fillStyle = c1;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps;
+      const px = gores[gi] * halfW(s), py = top + s * (mouthY - top);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    for (let i = steps; i >= 0; i--) {
+      const s = i / steps;
+      ctx.lineTo(gores[gi + 1] * halfW(s), top + s * (mouthY - top));
+    }
+    ctx.closePath(); ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(60,30,20,0.8)';
+  // Soft shade low on the envelope and a sunlit highlight upper left.
+  const shade = ctx.createLinearGradient(0, top, 0, mouthY);
+  shade.addColorStop(0, 'rgba(255,255,255,0.20)');
+  shade.addColorStop(0.55, 'rgba(255,255,255,0)');
+  shade.addColorStop(1, 'rgba(60,10,40,0.28)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(-r, top, r * 2, mouthY - top);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.2, r * 0.34, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  envelope();
+  ctx.strokeStyle = 'rgba(70,25,45,0.55)';
+  ctx.lineWidth = Math.max(1, r * 0.04);
+  ctx.stroke();
+  // Mouth band, rigging lines down to the basket.
+  ctx.fillStyle = 'rgba(70,25,45,0.75)';
+  ctx.fillRect(-mouthHalf, mouthY - r * 0.05, mouthHalf * 2, r * 0.1);
+  const basketY = r * 1.34, basketHalf = r * 0.27, basketH = r * 0.4;
+  ctx.strokeStyle = 'rgba(60,30,20,0.85)';
   ctx.lineWidth = Math.max(1, r * 0.035);
   ctx.beginPath();
-  ctx.moveTo(-r * 0.42, r * 0.82); ctx.lineTo(-r * 0.2, r * 1.42);
-  ctx.moveTo(r * 0.42, r * 0.82); ctx.lineTo(r * 0.2, r * 1.42);
+  ctx.moveTo(-mouthHalf * 0.9, mouthY); ctx.lineTo(-basketHalf, basketY);
+  ctx.moveTo(mouthHalf * 0.9, mouthY); ctx.lineTo(basketHalf, basketY);
+  ctx.moveTo(0, mouthY); ctx.lineTo(0, basketY);
   ctx.stroke();
-  ctx.fillStyle = '#8a5a2b';
-  ctx.fillRect(-r * 0.26, r * 1.42, r * 0.52, r * 0.42);
+  // Basket: slightly tapered, with a rim and woven horizontal bands.
+  ctx.fillStyle = '#9a652e';
+  ctx.beginPath();
+  ctx.moveTo(-basketHalf, basketY);
+  ctx.lineTo(basketHalf, basketY);
+  ctx.lineTo(basketHalf * 0.8, basketY + basketH);
+  ctx.lineTo(-basketHalf * 0.8, basketY + basketH);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#6f4519';
+  ctx.fillRect(-basketHalf * 1.06, basketY - r * 0.045, basketHalf * 2.12, r * 0.09);
+  ctx.strokeStyle = 'rgba(80,45,15,0.65)';
+  ctx.lineWidth = Math.max(1, r * 0.03);
+  for (const f of [0.36, 0.68]) {
+    const wy = basketY + basketH * f, wh = basketHalf * (1 - 0.2 * f);
+    ctx.beginPath(); ctx.moveTo(-wh, wy); ctx.lineTo(wh, wy); ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -937,26 +1013,62 @@ function drawItemIcon(ctx, item, x, y, size, time) {
 
 function drawMinimap(ctx, g, x, y, wdt, hgt) {
   panel(ctx, x, y, wdt, hgt, 14, 0.46);
-  const pad = 12;
+  const pad = 13;
   const pts = g.track.minimap;
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-  ctx.lineWidth = 5;
+  // Points arrive aspect-preserved and centred in the unit box (see
+  // buildMinimap); one uniform scale here keeps them that way in any
+  // panel shape, and kart dots share the transform so they sit exactly
+  // on the outline.
+  const scale = Math.min(wdt - pad * 2, hgt - pad * 2);
+  const ox = x + (wdt - scale) / 2, oy = y + (hgt - scale) / 2;
+  const toPx = (p) => [ox + p.x * scale, oy + p.y * scale];
   ctx.lineJoin = 'round';
-  ctx.beginPath();
-  pts.forEach((p, i) => {
-    const px = x + pad + p.x * (wdt - pad * 2);
-    const py = y + pad + p.y * (hgt - pad * 2);
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  });
-  ctx.closePath(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,90,78,0.95)';
-  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  const outline = () => {
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const [px, py] = toPx(p);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+  };
+  // Dark casing under a pale road ribbon so the circuit reads against
+  // the translucent panel and the bright scenery behind it.
+  outline();
+  ctx.strokeStyle = 'rgba(24,14,44,0.85)';
+  ctx.lineWidth = 8;
   ctx.stroke();
+  outline();
+  ctx.strokeStyle = 'rgba(255,246,232,0.95)';
+  ctx.lineWidth = 4.6;
+  ctx.stroke();
+  outline();
+  ctx.strokeStyle = 'rgba(255,90,78,0.95)';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  // Start/finish tick across the line at frac 0.
+  {
+    const [sx, sy] = toPx(pts[0]);
+    const [nx, ny] = toPx(pts[1]);
+    const dx = nx - sx, dy = ny - sy, len = Math.hypot(dx, dy) || 1;
+    const ux = -dy / len, uy = dx / len;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(sx - ux * 6, sy - uy * 6);
+    ctx.lineTo(sx + ux * 6, sy + uy * 6);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(24,14,44,0.9)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(sx - ux * 6, sy - uy * 6);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+  }
   for (const racer of g.racers) {
     const frac = (((racer.dist / g.track.trackLength) % 1) + 1) % 1;
     const p = minimapPoint(pts, frac);
-    const px = x + pad + p.x * (wdt - pad * 2);
-    const py = y + pad + p.y * (hgt - pad * 2);
+    const [px, py] = toPx(p);
     ctx.fillStyle = racer.body;
     ctx.strokeStyle = racer.isPlayer ? '#ffffff' : 'rgba(20,16,40,0.7)';
     ctx.lineWidth = racer.isPlayer ? 2.5 : 1.2;
@@ -986,7 +1098,7 @@ export function drawHUD(ctx, g) {
   text(ctx, `LAP ${Math.min(player.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`, 34, 44, 34, '#ffffff', 'left', 900);
   text(ctx, `TIME ${formatTime(player.finished ? player.finishTime : g.raceTime, true)}`, 34, 74, 16, '#ffe3a3', 'left', 800);
   text(ctx, `BEST ${formatTime(player.bestLap)}`, 132, 74, 16, '#a5f3fc', 'left', 800);
-  drawMinimap(ctx, g, 18, 112, 158, 118);
+  drawMinimap(ctx, g, 18, 112, 158, 160);
 
   // Position, top right, with the live tower under it.
   panel(ctx, w - 196, 16, 178, 86, 16, 0.5);
